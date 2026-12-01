@@ -97,7 +97,9 @@ def write(template: str, facts: str, task: str) -> tuple[str, str]:
     if llm is None:
         return template, "template"
     prompt = (f"너는 컨테이너 야드 플래너를 돕는 에이전트다. {task}\n"
-              f"아래 사실에 있는 숫자와 위치만 사용하고, 새 숫자를 만들지 마라. 한국어 2~3문장.\n\n사실:\n{facts}")
+              "아래 사실에 있는 숫자와 위치만 사용하고, 새 숫자를 만들지 마라. "
+              "영어 단어나 변수 이름(예: recommend, total_rehandles)을 쓰지 말고 자연스러운 한국어로만 써라. "
+              f"존댓말, 2~3문장.\n\n사실:\n{facts}")
     try:
         return llm.invoke(prompt).content.strip(), "llm"
     except Exception:  # noqa: BLE001
@@ -166,11 +168,14 @@ def assess_impact(state: State) -> dict:
                   "처리 순서와 위치를 다시 계산합니다.")
     text, src = write(reason,
                       f"화물 {target}, 도착 상태 {arrival}, 선적 순위 {priority}, ETA 입력 품질 {f.trust_score}점(기준 {threshold}점), "
-                      f"판단 {route}",
+                      f"판단: {ROUTE_KO[route]}",
                       "재계산 여부 판단을 플래너에게 설명하라.")
     assessment = {"arrival": arrival, "priority": priority, "eta_quality": f.trust_score,
                   "threshold": threshold, "range_uncertain": uncertain, "reason": text, "writer": src}
     return {"assessment": assessment, "route": route, "timeline": [f"판단({route}) · {text}"]}
+
+
+ROUTE_KO = {"recommend": "처리 순서와 위치를 다시 계산", "hold": "재계산 보류", "keep": "기존 계획 유지"}
 
 
 def route_after_assess(state: State) -> str:
@@ -301,7 +306,15 @@ def dispatch(state: State) -> dict:
                  "text": f"{focus} 인출 지연 예상 {cmp['keep']['focus_retrieval_delay_min']}분 → {cmp['chosen']['focus_retrieval_delay_min']}분"})
     summary_t = (f"{opt['name']} 승인 완료. 전체 재취급 {cmp['keep']['total_rehandles']}회 → {cmp['chosen']['total_rehandles']}회, "
                  f"평균 인출 지연 {cmp['keep']['avg_retrieval_delay_min']}분 → {cmp['chosen']['avg_retrieval_delay_min']}분 (합성 데이터).")
-    text, _ = write(summary_t, f"승인안 {opt['name']}, 비교 결과 {cmp}", "플래너에게 승인 결과를 한 번에 요약하라.")
+    k, c = cmp["keep"], cmp["chosen"]
+    facts = (f"승인한 안: {opt['name']}\n"
+             f"대표 화물 {focus} 적치 위치: 기존 계획 {k['focus_slot']} → 승인안 {c['focus_slot']}\n"
+             f"대표 화물이 다시 옮겨진 횟수: {k['focus_rehandled']}회 → {c['focus_rehandled']}회\n"
+             f"전체 재취급 횟수: {k['total_rehandles']}회 → {c['total_rehandles']}회\n"
+             f"대표 화물 인출 지연: {k['focus_retrieval_delay_min']}분 → {c['focus_retrieval_delay_min']}분\n"
+             f"평균 인출 지연: {k['avg_retrieval_delay_min']}분 → {c['avg_retrieval_delay_min']}분\n"
+             "모든 수치는 합성 데이터로 끝까지 실행한 결과")
+    text, _ = write(summary_t, facts, "플래너에게 승인 결과를 기존 계획과 비교해 요약하라.")
     msgs.append({"to": "플래너", "text": text})
     return {"messages": msgs, "timeline": [f"→ {m['to']}: {m['text']}" for m in msgs]}
 
