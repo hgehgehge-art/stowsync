@@ -7,3 +7,7 @@ __pycache__/
 runtime/
 .claude/
 static/plotly.min.js
+
+# 에이전트 비밀값
+.env
+.langgraph_api/

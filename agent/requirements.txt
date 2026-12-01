@@ -1,0 +1,6 @@
+# 에이전트 실행용 (Streamlit 배포용 requirements.txt와 따로 둠)
+-r ../requirements.txt
+langgraph>=1.0
+langchain>=1.0
+langchain-openai>=1.0
+langgraph-cli[inmem]>=0.4
